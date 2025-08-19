@@ -18,6 +18,9 @@ export default function App() {
     game.initGame();
   }, []);
 
+  const [showTitle, setShowTitle] = useState<boolean>(true);
+  const [showGuide, setShowGuide] = useState<boolean>(false);
+
   const [lastPlayTurn, setLastPlayTurn] = useState<number>(-1);
   const [lastPlayResult, setLastPlayResult] = useState<PlayResult | null>(null);
   useEffect(() => {
@@ -35,6 +38,7 @@ export default function App() {
     hasDrawedOne: boolean,
   ) => {
     if (game.turn !== null) {
+      setShowTitle(false);
       setLastPlayTurn(game.turn);
       const result = game.playerPlayCard(cards, colorChoiceForWild);
       if (hasDrawedOne) {
@@ -93,13 +97,41 @@ export default function App() {
           </div>
         )}
         <div className="flex-1" />
-        <StageArea
-          game={game}
-          lastPlayTurn={lastPlayTurn}
-          lastPlayResult={lastPlayResult}
-        />
+        <div className="flex flex-col items-center justify-center">
+          {showTitle && (
+            <h1 className="text-4xl font-bold underline">8-bit UNO</h1>
+          )}
+          <StageArea
+            game={game}
+            lastPlayTurn={lastPlayTurn}
+            lastPlayResult={lastPlayResult}
+          />
+          {showTitle && (
+            <button
+              className={clsx(
+                "mt-2",
+                "border border-neutral-700 rounded-md py-1 px-2 shadow-md",
+                "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
+              )}
+              onClick={() => setShowGuide(true)}
+            >
+              ルール説明はこちら
+            </button>
+          )}
+          {game.finishedPlayers.length === 4 && (
+            <button
+              className={clsx(
+                "mt-2",
+                "border border-neutral-700 rounded-md py-1 px-2 shadow-md",
+                "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
+              )}
+              onClick={() => game.initGame()}
+            >
+              もういちど遊ぶ
+            </button>
+          )}
+        </div>
         <div className="flex-1" />
-        {game.turn === 3 && <div className="text-3xl">⇦</div>}
         {lastPlayTurn === 3 && lastPlayResult && (
           <div className="text-xl font-bold text-neutral-500 text-right">
             {lastPlayResult.played > 0 && <div>←{lastPlayResult.played}枚</div>}
@@ -111,6 +143,7 @@ export default function App() {
             )}
           </div>
         )}
+        {game.turn === 3 && <div className="text-3xl">⇦</div>}
         <OpponentArea
           name="相手3"
           playerState={game.opponent3}
@@ -124,7 +157,6 @@ export default function App() {
         />
       </div>
       <div className="flex-1" />
-      {game.turn === 0 && <div className="text-3xl">⇧</div>}
       {lastPlayTurn === 0 && lastPlayResult && (
         <div className="text-xl font-bold text-neutral-500">
           {lastPlayResult.played > 0 && <div>↑{lastPlayResult.played}枚</div>}
@@ -136,6 +168,7 @@ export default function App() {
           )}
         </div>
       )}
+      {game.turn === 0 && <div className="text-3xl">⇧</div>}
       <PlayerArea
         name="あなた"
         playerState={game.player}
@@ -147,6 +180,47 @@ export default function App() {
           lastPlayTurn === 0 && !!lastPlayResult && lastPlayResult.overflow > 0
         }
       />
+      {showGuide && (
+        <div
+          className="fixed inset-0 bg-neutral-800/50 z-10 cursor-pointer"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowGuide(false);
+          }}
+        >
+          <div className="absolute inset-0 m-auto w-max h-max max-w-full max-h-full p-12">
+            <div className="p-8 bg-white rounded-lg shadow-lg z-20">
+              <h2 className="text-2xl font-bold mb-4">ルール説明</h2>
+              <ul className="list-disc list-inside">
+                <li>
+                  なんの変哲もないUNOです。 1, 2, 3, 4
+                  の数字カードと、スキップ、リバース、ワイルドドロー+N
+                  のカードがあります。
+                </li>
+                <li>
+                  場に出ているカードと同じ色または記号のカードを出してください。
+                  ワイルドドロー+N
+                  のカードは、場のカードが何であっても出すことができます。
+                </li>
+                <li>
+                  出すことができるカードがない場合、1枚カードを引きます。
+                  それでも出せない場合、パスをします。
+                </li>
+                <li>
+                  同じ記号のカードは、1度に何枚でも重ねて出すことができます。
+                </li>
+                <li>
+                  ワイルドドロー+N
+                  が場に出されたとき、次のプレイヤーはドローする代わりにその上にワイルドドロー+Nを重ねて出すことができます。
+                </li>
+                <li>
+                  手札の枚数が256を超えた場合、オーバーフローして手札が0枚に戻ります。
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -538,6 +612,11 @@ function PlayerArea(props: PlayerAreaProps) {
           >
             {playingCards.length === 0 ? "パス" : "カードを出す"}
           </button>
+          {props.game.drawNumberStacked > 0 && playingCards.length === 0 && (
+            <span className="underline font-bold text-sm">
+              パスをすると{props.game.drawNumberStacked}枚ドローさせられます。
+            </span>
+          )}
         </div>
       )}
       {props.finished >= 0 && (

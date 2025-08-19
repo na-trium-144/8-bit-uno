@@ -186,8 +186,8 @@ export function useGameLogic(): GameLogic {
           }
         } else {
           playerNumCards++;
-          // chance to add a wild card: max 10% -> average 2 for each player
-          const wildRate = Math.min(0.1, 2.0 / (playerNumCards || 1));
+          // chance to add a wild card: max 10% ->
+          const wildRate = Math.min(0.1, 1 / (playerNumCards || 1));
           if (Math.random() < wildRate) {
             const maxDraw = 127;
             const a = 50;
@@ -249,6 +249,7 @@ export function useGameLogic(): GameLogic {
     setTurn(0);
     setReversed(false);
     setDrawNumberStacked(0);
+    setFinishedPlayers([]);
 
     // 各プレイヤーに初期カードを配る
     const initialNumCards = 7;
@@ -261,6 +262,7 @@ export function useGameLogic(): GameLogic {
   const playCard = (
     cards: CardState[],
     colorChoiceForWild?: NormalCardColor,
+    opponentHasDrawed?: boolean,
   ) => {
     if (turn === null) {
       return { played: 0, drawed: 0, overflow: 0 } satisfies PlayResult;
@@ -316,9 +318,9 @@ export function useGameLogic(): GameLogic {
 
     // opponentが残り一枚で1枚ドローしてそれを出した場合、
     // ここではドローした１枚がまだcurrentPlayerに反映されていないためfinished判定になってしまう
-    // ので、以下の処理をsetFinishedPlayerのコールバックに入れて遅延するでっちあげ実装
+    // ので、引数にドローしたかどうかを渡すクソ実装になっている
     setFinishedPlayers((finishedPlayers) => {
-      if (playerNumCards === 0) {
+      if (playerNumCards === 0 && !opponentHasDrawed) {
         finishedPlayers = [...finishedPlayers, turn];
       }
 
@@ -340,6 +342,8 @@ export function useGameLogic(): GameLogic {
           }
         }
         setTurn(nextTurn);
+      } else {
+        setTurn(null);
       }
       return finishedPlayers;
     });
@@ -405,12 +409,17 @@ export function useGameLogic(): GameLogic {
       )
       .filter(isPlayableCard);
     // 自分が一番多く持っている色を選ぶ
-    const colorChoiceForWild = Object.entries(currentPlayer.normalCards)
-      .map(([color, symbols]) => ({
-        color,
-        count: Object.values(symbols).reduce((sum, ids) => sum + ids.length, 0),
-      }))
-      .sort((a, b) => b.count - a.count)[0].color as NormalCardColor;
+    const colorChoiceForWild =
+      (Object.entries(currentPlayer.normalCards)
+        .map(([color, symbols]) => ({
+          color,
+          count: Object.values(symbols).reduce(
+            (sum, ids) => sum + ids.length,
+            0,
+          ),
+        }))
+        .sort((a, b) => b.count - a.count)[0]?.color as NormalCardColor) ||
+      "red";
 
     if (
       ((currentPlayer.numCards + drawNumberStacked) & 0xff) <
@@ -418,7 +427,7 @@ export function useGameLogic(): GameLogic {
     ) {
       // オーバーフローして手札が減るのなら、パスして受ける
       addRandomCards(currentPlayer, 1);
-      const result = playCard([]);
+      const result = playCard([], "red", true);
       result.drawed++;
       return result;
     } else if (
@@ -439,7 +448,7 @@ export function useGameLogic(): GameLogic {
         drawNumber: wild.drawNumber,
         id: wild.id,
       };
-      return playCard([cardToPlay], colorChoiceForWild);
+      return playCard([cardToPlay], colorChoiceForWild, false);
     } else if (playableCards.length > 0) {
       const cardToPlay =
         playableCards[Math.floor(Math.random() * playableCards.length)];
@@ -457,6 +466,7 @@ export function useGameLogic(): GameLogic {
             ),
           ),
         colorChoiceForWild,
+        false,
       );
     } else {
       // 出せるカードがない場合、カードを引く
@@ -465,18 +475,18 @@ export function useGameLogic(): GameLogic {
         // 引いたカードが出せるなら出す
         const drawnCard = newCards[0];
         if (isPlayableCard(drawnCard)) {
-          const result = playCard([drawnCard], colorChoiceForWild);
+          const result = playCard([drawnCard], colorChoiceForWild, true);
           result.drawed++;
           return result;
         } else {
           // 引いたカードが出せないなら、パス
-          const result = playCard([]);
+          const result = playCard([], "red", true);
           result.drawed++;
           return result;
         }
       }
       // パス
-      return playCard([]);
+      return playCard([], "red", true);
     }
   };
 
