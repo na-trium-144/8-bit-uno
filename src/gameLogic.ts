@@ -320,7 +320,7 @@ export function useGameLogic(): GameLogic {
     // ここではドローした１枚がまだcurrentPlayerに反映されていないためfinished判定になってしまう
     // ので、引数にドローしたかどうかを渡すクソ実装になっている
     setFinishedPlayers((finishedPlayers) => {
-      if (playerNumCards === 0 && !opponentHasDrawed) {
+      if (playerNumCards + (opponentHasDrawed ? 1 : 0) === 0) {
         finishedPlayers = [...finishedPlayers, turn];
       }
 
