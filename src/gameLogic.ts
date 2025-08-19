@@ -190,7 +190,7 @@ export function useGameLogic(): GameLogic {
           const wildRate = Math.min(0.1, 1 / (playerNumCards || 1));
           if (Math.random() < wildRate) {
             const maxDraw = 127;
-            const a = 50;
+            const a = 20;
             // 1が出る確率を127が出る確率のa倍にするには
             // ∫(a-(a-1)x/(maxDraw-1))dx= ax-(a-1)/2/(maxDraw-1)*x^2 = random() * (a*(maxDraw-1)-(a-1)/2*(maxDraw-1))
             // => x = (maxDraw-1)/(a-1) * (a±√(a^2-(a-1)*2/(maxDraw-1)*(a+1)/2*(maxDraw-1)*random()))
