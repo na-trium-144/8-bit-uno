@@ -129,21 +129,27 @@ export interface GameLogic {
   opponent2: PlayerState;
   opponent3: PlayerState;
   players: PlayerState[];
-  turn: number; // 0=player, 1~3=opponent
+  finishedPlayers: number[]; // 0〜3を上がった順に入れる
+  turn: number | null; // 0=player, 1~3=opponent, null: 終了
   stageCards: CardState[];
   drawNumberStacked: number;
   initGame: () => void;
   playerPlayCard: (
     card: CardState[],
     colorChoiceForWild?: NormalCardColor,
-  ) => void;
-  opponentPlayCard: () => void;
+  ) => PlayResult;
+  opponentPlayCard: () => PlayResult;
   isPlayableCard: (card: CardState) => boolean;
   addRandomCards: (
     player: PlayerState,
     num: number,
     allowOverflow?: boolean,
-  ) => CardState[];
+  ) => void;
+}
+export interface PlayResult {
+  played: number;
+  drawed: number;
+  overflow: number;
 }
 export function useGameLogic(): GameLogic {
   const player = usePlayerState();
@@ -153,7 +159,8 @@ export function useGameLogic(): GameLogic {
 
   // 0=player, 1~3=opponent
   const players = [player, opponent1, opponent2, opponent3];
-  const [turn, setTurn] = useState<number>(0);
+  const [finishedPlayers, setFinishedPlayers] = useState<number[]>([]); // 0〜3を上がった順に入れる
+  const [turn, setTurn] = useState<number | null>(0); // null: 終了
   const [reversed, setReversed] = useState<boolean>(false);
   const [drawNumberStacked, setDrawNumberStacked] = useState<number>(0);
 
@@ -164,10 +171,12 @@ export function useGameLogic(): GameLogic {
     (player: PlayerState, num: number, allowOverflow?: boolean) => {
       let playerNumCards = player.numCards;
       const newCards: CardState[] = [];
+      let numOverflow = 0;
       for (let i = 0; i < num; i++) {
         if (playerNumCards >= 0xff) {
           if (allowOverflow) {
             // overflow!
+            numOverflow++;
             playerNumCards = 0;
             player.clear();
           } else {
@@ -215,7 +224,7 @@ export function useGameLogic(): GameLogic {
           }
         }
       }
-      return newCards;
+      return { overflow: numOverflow, newCards };
     },
     [],
   );
@@ -253,10 +262,19 @@ export function useGameLogic(): GameLogic {
     cards: CardState[],
     colorChoiceForWild?: NormalCardColor,
   ) => {
+    if (turn === null) {
+      return { played: 0, drawed: 0, overflow: 0 } satisfies PlayResult;
+    }
     const currentPlayer = players[turn];
+    let numOverflow = 0;
+    let numDrawed = 0;
+    let playerNumCards = currentPlayer.numCards;
     // 前のカードがドローカードで、カードを出せなかった場合指定枚数引く
     if (drawNumberStacked > 0 && cards.length === 0) {
-      addRandomCards(currentPlayer, drawNumberStacked, true);
+      numDrawed = drawNumberStacked;
+      const addResult = addRandomCards(currentPlayer, drawNumberStacked, true);
+      numOverflow += addResult.overflow;
+      playerNumCards = (playerNumCards + addResult.newCards.length) & 0xff;
       setDrawNumberStacked(0);
     }
 
@@ -267,11 +285,17 @@ export function useGameLogic(): GameLogic {
     const stageCards: CardState[] = [];
     for (const card of cards) {
       if (card.symbol === "reverse") {
-        numReverse++;
+        // 残り2人の場合リバースはスキップになる
+        if (finishedPlayers.length === 2) {
+          numSkip++;
+        } else {
+          numReverse++;
+        }
       } else if (card.symbol === "skip") {
         numSkip++;
       }
       currentPlayer.removeCard(card);
+      playerNumCards -= 1;
       const newCard = { ...card };
       if (card.symbol === "wild_draw") {
         if (!colorChoiceForWild) {
@@ -290,19 +314,41 @@ export function useGameLogic(): GameLogic {
     }
     setDrawNumberStacked((prev) => prev + numDraw);
 
-    // ターンを進める
-    let nextTurn: number;
-    if (numReverse % 2 === 1) {
-      // リバースカードが出たらターンの順番を反転
-      setReversed(!reversed);
-      nextTurn = !reversed ? (turn + 3) % 4 : (turn + 1) % 4;
-    } else {
-      // スキップカードが出たら次のプレイヤーのターンをスキップ
-      nextTurn = reversed
-        ? (turn + 3 - (numSkip % 4) + 4) % 4
-        : (turn + 1 + numSkip) % 4;
-    }
-    setTurn(nextTurn);
+    // opponentが残り一枚で1枚ドローしてそれを出した場合、
+    // ここではドローした１枚がまだcurrentPlayerに反映されていないためfinished判定になってしまう
+    // ので、以下の処理をsetFinishedPlayerのコールバックに入れて遅延するでっちあげ実装
+    setFinishedPlayers((finishedPlayers) => {
+      if (playerNumCards === 0) {
+        finishedPlayers = [...finishedPlayers, turn];
+      }
+
+      if (finishedPlayers.length < 4) {
+        // ターンを進める
+        let nextTurn = turn;
+        if (numReverse % 2 === 1) {
+          // リバースカードが出たらターンの順番を反転
+          setReversed(!reversed);
+          do {
+            nextTurn = !reversed ? (nextTurn + 3) % 4 : (nextTurn + 1) % 4;
+          } while (finishedPlayers.includes(nextTurn));
+        } else {
+          // スキップカードが出たら次のプレイヤーのターンをスキップ
+          for (let i = 0; i < numSkip + 1; i++) {
+            do {
+              nextTurn = reversed ? (nextTurn + 3) % 4 : (nextTurn + 1) % 4;
+            } while (finishedPlayers.includes(nextTurn));
+          }
+        }
+        setTurn(nextTurn);
+      }
+      return finishedPlayers;
+    });
+
+    return {
+      played: cards.length,
+      drawed: numDrawed,
+      overflow: numOverflow,
+    } satisfies PlayResult;
   };
 
   const isPlayableCard = useCallback(
@@ -329,15 +375,20 @@ export function useGameLogic(): GameLogic {
     if (turn !== 0) {
       throw new Error("It's not your turn to play a card.");
     }
-    playCard(card, colorChoiceForWild);
+    return playCard(card, colorChoiceForWild);
   };
 
   const opponentPlayCard = () => {
-    if (turn === 0) {
+    if (turn === 0 || turn === null) {
       throw new Error("It's not opponent's turn to play a card.");
     }
     const currentPlayer = players[turn];
-    const nextPlayer = players[reversed ? (turn + 3) % 4 : (turn + 1) % 4];
+    let nextTurn = turn;
+    do {
+      nextTurn = reversed ? (nextTurn + 3) % 4 : (nextTurn + 1) % 4;
+    } while (finishedPlayers.includes(nextTurn));
+    const nextPlayer = players[nextTurn];
+
     // 対戦相手がランダムにカードを出す
     const playableCards = Object.entries(currentPlayer.normalCards)
       .flatMap(([color, symbols]) =>
@@ -367,12 +418,15 @@ export function useGameLogic(): GameLogic {
     ) {
       // オーバーフローして手札が減るのなら、パスして受ける
       addRandomCards(currentPlayer, 1);
-      playCard([]);
+      const result = playCard([]);
+      result.drawed++;
+      return result;
     } else if (
       currentPlayer.wildCards.length > 0 &&
       (playableCards.length === 0 ||
         (nextPlayer.numCards < currentPlayer.numCards / 2 &&
-          Math.random() < 0.7))
+          Math.random() < 0.7) ||
+        (nextPlayer.numCards <= 4 && Math.random() < 0.3))
     ) {
       // 出せるカードがない、または次のプレイヤーの手札が少ない場合、ワイルドカードをランダムに使う
       const wild =
@@ -385,12 +439,12 @@ export function useGameLogic(): GameLogic {
         drawNumber: wild.drawNumber,
         id: wild.id,
       };
-      playCard([cardToPlay], colorChoiceForWild);
+      return playCard([cardToPlay], colorChoiceForWild);
     } else if (playableCards.length > 0) {
       const cardToPlay =
         playableCards[Math.floor(Math.random() * playableCards.length)];
       // 同じ記号のカードをすべて選択
-      playCard(
+      return playCard(
         playableCards
           .filter(
             (c) =>
@@ -406,17 +460,23 @@ export function useGameLogic(): GameLogic {
       );
     } else {
       // 出せるカードがない場合、カードを引く
-      const newCards = addRandomCards(currentPlayer, 1);
+      const { newCards } = addRandomCards(currentPlayer, 1);
       if (newCards.length > 0) {
         // 引いたカードが出せるなら出す
         const drawnCard = newCards[0];
         if (isPlayableCard(drawnCard)) {
-          playCard([drawnCard], colorChoiceForWild);
+          const result = playCard([drawnCard], colorChoiceForWild);
+          result.drawed++;
+          return result;
         } else {
-          // パス
-          playCard([]);
+          // 引いたカードが出せないなら、パス
+          const result = playCard([]);
+          result.drawed++;
+          return result;
         }
       }
+      // パス
+      return playCard([]);
     }
   };
 
@@ -426,6 +486,7 @@ export function useGameLogic(): GameLogic {
     opponent2,
     opponent3,
     players,
+    finishedPlayers,
     turn,
     stageCards,
     drawNumberStacked,

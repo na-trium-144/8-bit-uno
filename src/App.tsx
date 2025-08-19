@@ -8,6 +8,7 @@ import {
   type GameLogic,
   type CardState,
   type NormalCardColor,
+  type PlayResult,
 } from "./gameLogic";
 import clsx from "clsx";
 
@@ -16,48 +17,135 @@ export default function App() {
   useEffect(() => {
     game.initGame();
   }, []);
+
+  const [lastPlayTurn, setLastPlayTurn] = useState<number>(-1);
+  const [lastPlayResult, setLastPlayResult] = useState<PlayResult | null>(null);
   useEffect(() => {
-    if (game.turn !== 0) {
+    if (game.turn !== 0 && game.turn !== null) {
       const t = setTimeout(() => {
-        game.opponentPlayCard();
-      }, 1000);
+        setLastPlayTurn(game.turn!);
+        setLastPlayResult(game.opponentPlayCard());
+      }, 1500);
       return () => clearTimeout(t);
     }
   }, [game]);
+  const playCard = (
+    cards: CardState[],
+    colorChoiceForWild: NormalCardColor,
+    hasDrawedOne: boolean,
+  ) => {
+    if (game.turn !== null) {
+      setLastPlayTurn(game.turn);
+      const result = game.playerPlayCard(cards, colorChoiceForWild);
+      if (hasDrawedOne) {
+        result.drawed++;
+      }
+      setLastPlayResult(result);
+    }
+  };
 
   return (
-    <main className="w-dvw h-dvh p-4 flex flex-col items-center justify-between">
+    <main className="w-dvw h-dvh p-4 flex flex-col items-center">
       <OpponentArea
-        name="opponent 2"
+        name="相手2"
         playerState={game.opponent2}
         isTurn={game.turn === 2}
+        finished={game.finishedPlayers.indexOf(2)}
+        overflowed={
+          lastPlayTurn === 2 && !!lastPlayResult && lastPlayResult.overflow > 0
+        }
       />
-      <div className={clsx("text-3xl", game.turn !== 2 && "invisible")}>⇩</div>
-      <div className="flex flex-row w-full items-center justify-between">
+      {game.turn === 2 && <div className="text-3xl">⇩</div>}
+      {lastPlayTurn === 2 && lastPlayResult && (
+        <div className="text-xl font-bold text-neutral-500">
+          {lastPlayResult.overflow > 0 && (
+            <div className="text-red-600">オーバーフロー！</div>
+          )}
+          {lastPlayResult.played > 0 && <div>↓{lastPlayResult.played}枚</div>}
+          {lastPlayResult.drawed > 0 && (
+            <div>↑{lastPlayResult.drawed}枚ドロー</div>
+          )}
+        </div>
+      )}
+      <div className="flex-1" />
+      <div className="flex flex-row w-full items-center">
         <OpponentArea
-          name="opponent 1"
+          name="相手1"
           playerState={game.opponent1}
           isTurn={game.turn === 1}
+          finished={game.finishedPlayers.indexOf(1)}
+          overflowed={
+            lastPlayTurn === 1 &&
+            !!lastPlayResult &&
+            lastPlayResult.overflow > 0
+          }
         />
-        <div className={clsx("text-3xl", game.turn !== 1 && "invisible")}>
-          ⇨
-        </div>
-        <StageArea game={game} />
-        <div className={clsx("text-3xl", game.turn !== 3 && "invisible")}>
-          ⇦
-        </div>
+        {game.turn === 1 && <div className="text-3xl">⇨</div>}
+        {lastPlayTurn === 1 && lastPlayResult && (
+          <div className="text-xl font-bold text-neutral-500">
+            {lastPlayResult.played > 0 && <div>→{lastPlayResult.played}枚</div>}
+            {lastPlayResult.drawed > 0 && (
+              <div>←{lastPlayResult.drawed}枚ドロー</div>
+            )}
+            {lastPlayResult.overflow > 0 && (
+              <div className="text-red-600">オーバーフロー！</div>
+            )}
+          </div>
+        )}
+        <div className="flex-1" />
+        <StageArea
+          game={game}
+          lastPlayTurn={lastPlayTurn}
+          lastPlayResult={lastPlayResult}
+        />
+        <div className="flex-1" />
+        {game.turn === 3 && <div className="text-3xl">⇦</div>}
+        {lastPlayTurn === 3 && lastPlayResult && (
+          <div className="text-xl font-bold text-neutral-500 text-right">
+            {lastPlayResult.played > 0 && <div>←{lastPlayResult.played}枚</div>}
+            {lastPlayResult.drawed > 0 && (
+              <div>→{lastPlayResult.drawed}枚ドロー</div>
+            )}
+            {lastPlayResult.overflow > 0 && (
+              <div className="text-red-600">オーバーフロー！</div>
+            )}
+          </div>
+        )}
         <OpponentArea
-          name="opponent 3"
+          name="相手3"
           playerState={game.opponent3}
           isTurn={game.turn === 3}
+          finished={game.finishedPlayers.indexOf(3)}
+          overflowed={
+            lastPlayTurn === 3 &&
+            !!lastPlayResult &&
+            lastPlayResult.overflow > 0
+          }
         />
       </div>
-      <div className={clsx("text-3xl", game.turn !== 0 && "invisible")}>⇧</div>
+      <div className="flex-1" />
+      {game.turn === 0 && <div className="text-3xl">⇧</div>}
+      {lastPlayTurn === 0 && lastPlayResult && (
+        <div className="text-xl font-bold text-neutral-500">
+          {lastPlayResult.played > 0 && <div>↑{lastPlayResult.played}枚</div>}
+          {lastPlayResult.drawed > 0 && (
+            <div>↓{lastPlayResult.drawed}枚ドロー</div>
+          )}
+          {lastPlayResult.overflow > 0 && (
+            <div className="text-red-600">オーバーフロー！</div>
+          )}
+        </div>
+      )}
       <PlayerArea
-        name="you"
+        name="あなた"
         playerState={game.player}
         game={game}
         isTurn={game.turn === 0}
+        playCard={playCard}
+        finished={game.finishedPlayers.indexOf(0)}
+        overflowed={
+          lastPlayTurn === 0 && !!lastPlayResult && lastPlayResult.overflow > 0
+        }
       />
     </main>
   );
@@ -65,15 +153,46 @@ export default function App() {
 
 interface StageAreaProps {
   game: GameLogic;
+  lastPlayTurn: number;
+  lastPlayResult: PlayResult | null;
 }
 function StageArea(props: StageAreaProps) {
+  // カードのアニメーション用 1フレーム遅れてlastPlayTurnの値をセットする
+  const [transitionDirection, setTransitionDirection] = useState<number>(-1);
+  const [prevResult, setPrevResult] = useState<PlayResult | null>(null);
+  useEffect(() => {
+    if (props.lastPlayResult && props.lastPlayResult.played > 0) {
+      setTimeout(() => {
+        requestAnimationFrame(() => {
+          setTransitionDirection(props.lastPlayTurn);
+          setPrevResult(props.lastPlayResult);
+        });
+      });
+    }
+  }, [props.lastPlayTurn, props.lastPlayResult]);
   return (
     <div className="p-4 rounded-lg bg-neutral-200 shadow-md flex flex-col items-center">
       <div className="flex flex-row mr-13">
         {props.game.stageCards
           .slice(Math.max(0, props.game.stageCards.length - 10))
           .map((card, i) => (
-            <div className="relative w-3 h-24">
+            <div
+              key={card.id}
+              className={clsx(
+                "relative w-3 h-24",
+                "transition-all ease-out",
+                (props.lastPlayTurn === transitionDirection &&
+                  props.lastPlayResult === prevResult) ||
+                  props.lastPlayResult?.played === 0
+                  ? "duration-250 translate-x-0 translate-y-0 opacity-100"
+                  : clsx(
+                      props.lastPlayTurn === 0 && "translate-y-16 opacity-0",
+                      props.lastPlayTurn === 1 && "-translate-x-16 opacity-0",
+                      props.lastPlayTurn === 2 && "-translate-y-16 opacity-0",
+                      props.lastPlayTurn === 3 && "translate-x-16 opacity-0",
+                    ),
+              )}
+            >
               <Card key={i} {...card} className="absolute top-0 left-0" />
             </div>
           ))}
@@ -82,9 +201,11 @@ function StageArea(props: StageAreaProps) {
         <div
           className={clsx(
             "text-2xl font-bold underline mt-2",
-            props.game.players[props.game.turn].numCards +
-              props.game.drawNumberStacked >
-              0xff && "text-red-600",
+            props.game.turn !== null &&
+              props.game.players[props.game.turn].numCards +
+                props.game.drawNumberStacked >
+                0xff &&
+              "text-red-600",
           )}
         >
           合計 +{props.game.drawNumberStacked}
@@ -97,8 +218,22 @@ interface OpponentAreaProps {
   name: string;
   playerState: PlayerState;
   isTurn: boolean;
+  finished: number; // 0〜3 or -1
+  overflowed: boolean;
 }
 function OpponentArea(props: OpponentAreaProps) {
+  const [doOverflowTransition, setDoOverflowTransition] =
+    useState<boolean>(false);
+  useEffect(() => {
+    setDoOverflowTransition(false);
+    if (props.overflowed) {
+      const timer = setTimeout(() => {
+        setDoOverflowTransition(true);
+      }, 250);
+      return () => clearTimeout(timer);
+    }
+  }, [props.overflowed]);
+
   return (
     <div
       className={clsx(
@@ -112,15 +247,27 @@ function OpponentArea(props: OpponentAreaProps) {
       <div className="flex flex-row mr-13">
         {Array.from(new Array(Math.min(10, props.playerState.numCards))).map(
           (_, i) => (
-            <div className="relative w-3 h-24">
+            <div
+              className={clsx(
+                "relative w-3 h-24",
+                props.overflowed && !doOverflowTransition && "opacity-0",
+                doOverflowTransition &&
+                  "transition-opacity duration-500 ease-out opacity-100",
+              )}
+            >
               <CardBack key={i} className="absolute top-0 left-0" />
             </div>
           ),
         )}
       </div>
-      <div className="absolute inset-0 m-auto w-max h-max text-3xl font-bold bg-white/40 p-3 rounded-full">
-        {props.playerState.numCards}
-      </div>
+      {props.finished >= 0 && (
+        <div className="text-3xl font-bold">{props.finished + 1}位</div>
+      )}
+      {props.playerState.numCards > 0 && (
+        <div className="absolute inset-0 m-auto w-max h-max text-3xl font-bold bg-white/40 p-3 rounded-full">
+          {props.playerState.numCards}
+        </div>
+      )}
     </div>
   );
 }
@@ -129,6 +276,13 @@ interface PlayerAreaProps {
   game: GameLogic;
   playerState: PlayerState;
   isTurn: boolean;
+  playCard: (
+    cards: CardState[],
+    colorChoiceForWild: NormalCardColor,
+    hasDrawedOne: boolean,
+  ) => void;
+  finished: number; // 0〜3 or -1
+  overflowed: boolean; // オーバーフローしたかどうか
 }
 function PlayerArea(props: PlayerAreaProps) {
   const [playingCards, setPlayingCards] = useState<CardState[]>([]);
@@ -160,6 +314,18 @@ function PlayerArea(props: PlayerAreaProps) {
   const [colorChoiceForWild, setColorChoiceForWild] =
     useState<NormalCardColor>("red");
 
+  const [doOverflowTransition, setDoOverflowTransition] =
+    useState<boolean>(false);
+  useEffect(() => {
+    setDoOverflowTransition(false);
+    if (props.overflowed) {
+      const timer = setTimeout(() => {
+        setDoOverflowTransition(true);
+      }, 250);
+      return () => clearTimeout(timer);
+    }
+  }, [props.overflowed]);
+
   return (
     <div
       className={clsx(
@@ -187,7 +353,12 @@ function PlayerArea(props: PlayerAreaProps) {
         )}
       </div>
       <div
-        className="grid mt-4 max-w-full"
+        className={clsx(
+          "grid mt-4 max-w-full",
+          props.overflowed && !doOverflowTransition && "opacity-0",
+          doOverflowTransition &&
+            "transition-opacity duration-500 ease-out opacity-100",
+        )}
         style={{
           width:
             (Object.values(props.playerState.normalCards).reduce(
@@ -356,7 +527,7 @@ function PlayerArea(props: PlayerAreaProps) {
                 : "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
             )}
             onClick={() => {
-              props.game.playerPlayCard(playingCards, colorChoiceForWild);
+              props.playCard(playingCards, colorChoiceForWild, hasDrawedOne);
               setHasDrawedOne(false);
               setPlayingCards([]);
             }}
@@ -368,6 +539,9 @@ function PlayerArea(props: PlayerAreaProps) {
             {playingCards.length === 0 ? "パス" : "カードを出す"}
           </button>
         </div>
+      )}
+      {props.finished >= 0 && (
+        <div className="text-3xl font-bold">{props.finished + 1}位</div>
       )}
     </div>
   );
