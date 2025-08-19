@@ -32,9 +32,10 @@ export interface PlayerState {
   wildCards: number[];
   numCards: number;
   addCard: (card: CardState) => void;
+  removeCard: (card: CardState) => void;
   clear: () => void;
 }
-function usePlayerState() {
+function usePlayerState(): PlayerState {
   const [normalCards, setNormalCards] = useState<NormalCardsState>({});
   const [wildCards, setWildCards] = useState<number[]>([]);
 
@@ -70,6 +71,40 @@ function usePlayerState() {
     }
   }, []);
 
+  const removeCard = useCallback((card: CardState) => {
+    if (card.color === "black") {
+      if (card.symbol !== "wild_draw" || !card.drawNumber) {
+        throw new Error(`Invalid wild card state: ${JSON.stringify(card)}`);
+      }
+      setWildCards((prev) => {
+        const index = prev.indexOf(card.drawNumber!);
+        if (index === -1) {
+          throw new Error(`No such wild card: ${JSON.stringify(card)}`);
+        }
+        const newWildCards = [...prev];
+        newWildCards.splice(index, 1);
+        return newWildCards;
+      });
+    } else {
+      if (
+        !normalCardColors.includes(card.color) ||
+        !normalCardSymbols.includes(card.symbol as NormalCardSymbol)
+      ) {
+        throw new Error(`Invalid normal card state: ${JSON.stringify(card)}`);
+      }
+      setNormalCards((prev) => {
+        const newColor = { ...prev[card.color as NormalCardColor] };
+        if (
+          newColor[card.symbol as NormalCardSymbol] &&
+          newColor[card.symbol as NormalCardSymbol]! > 0
+        ) {
+          newColor[card.symbol as NormalCardSymbol]!--;
+        }
+        return { ...prev, [card.color]: newColor };
+      });
+    }
+  }, []);
+
   const clear = useCallback(() => {
     setNormalCards({});
     setWildCards([]);
@@ -80,15 +115,28 @@ function usePlayerState() {
     wildCards,
     numCards,
     addCard,
+    removeCard,
     clear,
   };
 }
 
-export function useGameLogic() {
+export interface GameLogic {
+  player: PlayerState;
+  opponent1: PlayerState;
+  opponent2: PlayerState;
+  opponent3: PlayerState;
+  stageCards: CardState[];
+  initGame: () => void;
+  playerPlayCard: (card: CardState) => void;
+  isPlayableCard: (card: CardState) => boolean;
+}
+export function useGameLogic(): GameLogic {
   const player = usePlayerState();
   const opponent1 = usePlayerState();
   const opponent2 = usePlayerState();
   const opponent3 = usePlayerState();
+
+  const [stageCards, setStageCards] = useState<CardState[]>([]);
 
   // 特定のplayerにn枚のカードをランダムに追加
   const addRandomCards = useCallback((player: PlayerState, num: number) => {
@@ -107,7 +155,7 @@ export function useGameLogic() {
           // 1が出る確率を255が出る確率のa倍にするには
           // ∫(a-(a-1)x/254)dx= ax-(a-1)/2/254*x^2 = random() * (a*254-(a-1)/2*254)
           // => x = 254/(a-1) * (a±√(a^2-(a-1)*2/254*(a+1)/2*254*random()))
-          const a = 5;
+          const a = 50;
           const drawNumber =
             Math.floor(
               (254 / (a - 1)) *
@@ -145,6 +193,15 @@ export function useGameLogic() {
     opponent2.clear();
     opponent3.clear();
 
+    // 記号以外の通常カードではじめる
+    const newCard: CardState = {
+      color:
+        normalCardColors[Math.floor(Math.random() * normalCardColors.length)],
+      symbol:
+        normalCardSymbols[Math.floor(Math.random() * normalCardSymbols.length - 2)],
+    };
+    setStageCards([newCard]);
+
     // 各プレイヤーに初期カードを配る
     const initialNumCards = 7;
     addRandomCards(player, initialNumCards);
@@ -153,11 +210,40 @@ export function useGameLogic() {
     addRandomCards(opponent3, initialNumCards);
   }, [player, opponent1, opponent2, opponent3, addRandomCards]);
 
+  const playCard = useCallback((player: PlayerState, card: CardState) => {
+    // カードを場に出して手札から除外
+    player.removeCard(card);
+    setStageCards((prev) => [...prev, card]);
+  }, []);
+
+  const playerPlayCard = useCallback(
+    (card: CardState) => {
+      playCard(player, card);
+    },
+    [player, playCard],
+  );
+
+  const isPlayableCard = useCallback(
+    (card: CardState) => {
+      const lastCard = stageCards[stageCards.length - 1];
+      if (card.color === "black") {
+        // ワイルドカードは何でも出せる
+        return true;
+      }
+      // カードの色が前のカードの色と同じ、または数字が同じなら出せる
+      return card.color === lastCard.color || card.symbol === lastCard.symbol;
+    },
+    [stageCards],
+  );
+
   return {
     player,
     opponent1,
     opponent2,
     opponent3,
+    stageCards,
     initGame,
+    playerPlayCard,
+    isPlayableCard,
   };
 }
