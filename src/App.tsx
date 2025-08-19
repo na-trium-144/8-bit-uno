@@ -102,10 +102,10 @@ function OpponentArea(props: OpponentAreaProps) {
       )}
     >
       <h3 className="font-bold text-lg">{props.name}</h3>
-      <div className="flex flex-row mr-10">
+      <div className="flex flex-row mr-13">
         {Array.from(new Array(Math.min(10, props.playerState.numCards))).map(
           (_, i) => (
-            <div className="relative w-6 h-24">
+            <div className="relative w-3 h-24">
               <CardBack key={i} className="absolute top-0 left-0" />
             </div>
           ),
@@ -156,34 +156,121 @@ function PlayerArea(props: PlayerAreaProps) {
   return (
     <div
       className={clsx(
-        "p-4 rounded-lg relative flex flex-col items-center",
+        "p-4 rounded-lg w-max max-w-full relative flex flex-col items-center",
         props.isTurn
           ? "border-2 border-neutral-700 bg-neutral-100 shadow-lg shadow-neutral-300"
           : "bg-neutral-200",
       )}
     >
-      <h3 className="font-bold text-lg">
-        {props.name}
-        <span className="ml-2">({props.playerState.numCards})</span>
-      </h3>
-      <div className="flex flex-row">
+      <h3 className="font-bold text-lg">{props.name}</h3>
+      <div className="mt-1">
+        手札
+        <span className="text-xl font-bold mx-2">
+          {props.playerState.numCards}
+        </span>
+        枚
+        {props.isTurn && (
+          <span className="ml-2">
+            /
+            <span className="text-xl font-bold mx-2">
+              {playingCards.length}
+            </span>
+            枚選択中
+          </span>
+        )}
+      </div>
+      <div
+        className="grid mt-4 max-w-full"
+        style={{
+          width:
+            (Object.values(props.playerState.normalCards).reduce(
+              (total, cards) =>
+                total +
+                Object.values(cards).filter((ids) => ids.length > 0).length,
+              0,
+            ) +
+              props.playerState.wildCards.length) *
+              4 +
+            "rem",
+          gridTemplateColumns: `repeat(auto-fit, minmax(4rem, 1fr))`,
+        }}
+      >
         {normalCardColors.map((color) =>
-          normalCardSymbols.map((symbol) =>
-            props.playerState.normalCards[color]?.[symbol]
-              ?.map((id) => ({ color, symbol, id }) satisfies CardState)
-              .map((card) => (
-                <Card
-                  key={String(card.id)}
-                  {...card}
-                  className={clsx(
-                    "mr-1",
-                    isPlayingCard(card) && "-translate-y-4",
+          normalCardSymbols.map((symbol) => {
+            const ids = props.playerState.normalCards[color]?.[symbol];
+            if (ids && ids.length > 0) {
+              const cards = ids.map((id) => ({
+                color,
+                symbol,
+                id,
+              })) satisfies CardState[];
+              let numSelect = cards.findIndex((card) => !isPlayingCard(card));
+              if (numSelect === -1) {
+                numSelect = cards.length; // 全てのカードが選択されている場合
+              }
+              return (
+                <div className="mr-1">
+                  <Card
+                    key={String(cards[0].id)}
+                    {...cards[0]}
+                    className={clsx(
+                      cards.some((card) => isPlayingCard(card)) &&
+                        "-translate-y-4",
+                    )}
+                    disabled={!props.isTurn || !isPlayableCard(cards[0])}
+                    onClick={() => {
+                      if (cards.every((card) => isPlayingCard(card))) {
+                        // 全てのカードが選択されている場合、選択を解除
+                        setPlayingCards(
+                          playingCards.filter((c) => !ids.includes(c.id)),
+                        );
+                      } else {
+                        // 選択されていないカードを1つ選択に追加
+                        togglePlayingCard(cards[numSelect]);
+                      }
+                    }}
+                    numSelect={numSelect}
+                  />
+                  {ids.length >= 2 && (
+                    <div className="flex flex-row w-full items-baseline justify-end mt-1 ">
+                      <span>x{ids.length}</span>
+                      {props.isTurn && isPlayableCard(cards[0]) && (
+                        <button
+                          className={clsx(
+                            "border border-neutral-700 rounded-md p-0.5 ml-0.5 text-xs cursor-pointer shadow-md",
+                            color == "red" &&
+                              "bg-red-200 hover:bg-red-100 active:bg-red-300",
+                            color == "green" &&
+                              "bg-green-200 hover:bg-green-100 active:bg-green-300",
+                            color == "blue" &&
+                              "bg-blue-200 hover:bg-blue-100 active:bg-blue-300",
+                            color == "yellow" &&
+                              "bg-yellow-200 hover:bg-yellow-100 active:bg-yellow-300",
+                          )}
+                          onClick={() => {
+                            if (cards.every((card) => isPlayingCard(card))) {
+                              // 全てのカードが選択されている場合、選択を解除
+                              setPlayingCards(
+                                playingCards.filter((c) => !ids.includes(c.id)),
+                              );
+                            } else {
+                              // すべてのカードを選択に追加
+                              setPlayingCards((prev) => [
+                                ...prev.filter((c) => !ids.includes(c.id)),
+                                ...cards,
+                              ]);
+                            }
+                          }}
+                        >
+                          すべて
+                        </button>
+                      )}
+                    </div>
                   )}
-                  disabled={!props.isTurn || !isPlayableCard(card)}
-                  onClick={() => togglePlayingCard(card)}
-                />
-              )),
-          ),
+                </div>
+              );
+            }
+          }),
         )}
         {props.playerState.wildCards
           .map(
@@ -240,7 +327,7 @@ function PlayerArea(props: PlayerAreaProps) {
         <div className="flex flex-row items-center justify-center mt-2 gap-2">
           <button
             className={clsx(
-              "border border-neutral-700 rounded-md py-1 px-2",
+              "border border-neutral-700 rounded-md py-1 px-2 shadow-md",
               hasDrawedOne
                 ? "bg-neutral-400"
                 : "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
@@ -255,14 +342,17 @@ function PlayerArea(props: PlayerAreaProps) {
           </button>
           <button
             className={clsx(
-              "border border-neutral-700 rounded-md py-1 px-2",
-              "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
+              "border border-neutral-700 rounded-md py-1 px-2 shadow-md",
+              playingCards.length === 0 && !hasDrawedOne
+                ? "bg-neutral-400"
+                : "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
             )}
             onClick={() => {
               props.game.playerPlayCard(playingCards, colorChoiceForWild);
               setHasDrawedOne(false);
               setPlayingCards([]);
             }}
+            disabled={playingCards.length === 0 && !hasDrawedOne}
           >
             {playingCards.length === 0 ? "パス" : "カードを出す"}
           </button>

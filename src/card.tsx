@@ -7,14 +7,15 @@ interface CardProps {
   style?: CSSProperties;
   onClick?: () => void;
   disabled?: boolean;
+  numSelect?: number;
 }
 export function Card(props: CardProps & CardState) {
   const clickable = !props.disabled && !!props.onClick;
   return (
     <button
       className={clsx(
-        "flex flex-col items-center justify-center",
-        "w-16 h-24 rounded-md shadow-md text-xl font-bold",
+        "relative flex flex-col items-center justify-center",
+        "w-16 h-24 rounded-md shadow-md text-2xl font-bold",
         clickable && "cursor-pointer",
         "border border-2 border-neutral-600 text-black",
         props.color === "red" &&
@@ -57,6 +58,9 @@ export function Card(props: CardProps & CardState) {
       ) : (
         <span>{String(props.symbol)}</span>
       )}
+      <div className="absolute bottom-1 right-1 text-base font-normal">
+        {props.numSelect ? `x${props.numSelect}` : ""}
+      </div>
     </button>
   );
 }

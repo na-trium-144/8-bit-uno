@@ -356,7 +356,13 @@ export function useGameLogic(): GameLogic {
     if (playableCards.length > 0) {
       const cardToPlay =
         playableCards[Math.floor(Math.random() * playableCards.length)];
-      playCard([cardToPlay]);
+      // 同じ色と記号のカードをすべて選択
+      playCard(
+        playableCards.filter(
+          (c) => c.color === cardToPlay.color && c.symbol === cardToPlay.symbol,
+        ),
+        colorChoiceForWild,
+      );
     } else if (currentPlayer.wildCards.length > 0) {
       // ワイルドカードがあればランダムに出す
       const wild =
