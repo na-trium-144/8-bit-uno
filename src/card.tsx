@@ -8,6 +8,7 @@ interface CardProps {
   onClick?: () => void;
   disabled?: boolean;
   numSelect?: number;
+  useHex: boolean;
 }
 export function Card(props: CardProps & CardState) {
   const clickable = !props.disabled && !!props.onClick;
@@ -40,7 +41,9 @@ export function Card(props: CardProps & CardState) {
           ),
         props.color === "black" &&
           clsx(
-            props.disabled ? "bg-neutral-300 text-black/50!" : "bg-neutral-700 text-white!",
+            props.disabled
+              ? "bg-neutral-300 text-black/50!"
+              : "bg-neutral-700 text-white!",
             clickable && "hover:bg-neutral-600 active:bg-neutral-800",
           ),
         props.className,
@@ -50,7 +53,7 @@ export function Card(props: CardProps & CardState) {
       disabled={props.disabled}
     >
       {props.symbol === "wild_draw" ? (
-        <span>{`+${props.drawNumber}`}</span>
+        <span>{`+${props.drawNumber!.toString(props.useHex ? 16 : 10)}`}</span>
       ) : props.symbol === "reverse" ? (
         <span>⇄</span>
       ) : props.symbol === "skip" ? (
@@ -59,7 +62,9 @@ export function Card(props: CardProps & CardState) {
         <span>{String(props.symbol)}</span>
       )}
       <div className="absolute bottom-1 right-1 text-base font-normal">
-        {props.numSelect ? `x${props.numSelect}` : ""}
+        {props.numSelect !== undefined &&
+          props.numSelect > 0 &&
+          `x${props.numSelect.toString(props.useHex ? 16 : 10)}`}
       </div>
     </button>
   );

@@ -20,6 +20,7 @@ export default function App() {
 
   const [showTitle, setShowTitle] = useState<boolean>(true);
   const [showGuide, setShowGuide] = useState<boolean>(false);
+  const [useHex, setUseHex] = useState<boolean>(false);
 
   const [lastPlayTurn, setLastPlayTurn] = useState<number>(-1);
   const [lastPlayResult, setLastPlayResult] = useState<PlayResult | null>(null);
@@ -49,7 +50,7 @@ export default function App() {
   };
 
   return (
-    <main className="w-dvw h-dvh p-4 flex flex-col items-center">
+    <main className="w-dvw min-w-180 h-dvh p-4 flex flex-col items-center">
       <OpponentArea
         name="相手2"
         playerState={game.opponent2}
@@ -58,6 +59,7 @@ export default function App() {
         overflowed={
           lastPlayTurn === 2 && !!lastPlayResult && lastPlayResult.overflow > 0
         }
+        useHex={useHex}
       />
       {game.turn === 2 && <div className="text-3xl">⇩</div>}
       {lastPlayTurn === 2 && lastPlayResult && (
@@ -65,9 +67,13 @@ export default function App() {
           {lastPlayResult.overflow > 0 && (
             <div className="text-red-600">オーバーフロー！</div>
           )}
-          {lastPlayResult.played > 0 && <div>↓{lastPlayResult.played}枚</div>}
+          {lastPlayResult.played > 0 && (
+            <div>↓{lastPlayResult.played.toString(useHex ? 16 : 10)}枚</div>
+          )}
           {lastPlayResult.drawed > 0 && (
-            <div>↑{lastPlayResult.drawed}枚ドロー</div>
+            <div>
+              ↑{lastPlayResult.drawed.toString(useHex ? 16 : 10)}枚ドロー
+            </div>
           )}
         </div>
       )}
@@ -83,13 +89,18 @@ export default function App() {
             !!lastPlayResult &&
             lastPlayResult.overflow > 0
           }
+          useHex={useHex}
         />
         {game.turn === 1 && <div className="text-3xl">⇨</div>}
         {lastPlayTurn === 1 && lastPlayResult && (
           <div className="text-xl font-bold text-neutral-500">
-            {lastPlayResult.played > 0 && <div>→{lastPlayResult.played}枚</div>}
+            {lastPlayResult.played > 0 && (
+              <div>→{lastPlayResult.played.toString(useHex ? 16 : 10)}枚</div>
+            )}
             {lastPlayResult.drawed > 0 && (
-              <div>←{lastPlayResult.drawed}枚ドロー</div>
+              <div>
+                ←{lastPlayResult.drawed.toString(useHex ? 16 : 10)}枚ドロー
+              </div>
             )}
             {lastPlayResult.overflow > 0 && (
               <div className="text-red-600">オーバーフロー！</div>
@@ -105,6 +116,7 @@ export default function App() {
             game={game}
             lastPlayTurn={lastPlayTurn}
             lastPlayResult={lastPlayResult}
+            useHex={useHex}
           />
           {showTitle && (
             <button
@@ -134,9 +146,13 @@ export default function App() {
         <div className="flex-1" />
         {lastPlayTurn === 3 && lastPlayResult && (
           <div className="text-xl font-bold text-neutral-500 text-right">
-            {lastPlayResult.played > 0 && <div>←{lastPlayResult.played}枚</div>}
+            {lastPlayResult.played > 0 && (
+              <div>←{lastPlayResult.played.toString(useHex ? 16 : 10)}枚</div>
+            )}
             {lastPlayResult.drawed > 0 && (
-              <div>→{lastPlayResult.drawed}枚ドロー</div>
+              <div>
+                →{lastPlayResult.drawed.toString(useHex ? 16 : 10)}枚ドロー
+              </div>
             )}
             {lastPlayResult.overflow > 0 && (
               <div className="text-red-600">オーバーフロー！</div>
@@ -154,14 +170,19 @@ export default function App() {
             !!lastPlayResult &&
             lastPlayResult.overflow > 0
           }
+          useHex={useHex}
         />
       </div>
       <div className="flex-1" />
       {lastPlayTurn === 0 && lastPlayResult && (
         <div className="text-xl font-bold text-neutral-500">
-          {lastPlayResult.played > 0 && <div>↑{lastPlayResult.played}枚</div>}
+          {lastPlayResult.played > 0 && (
+            <div>↑{lastPlayResult.played.toString(useHex ? 16 : 10)}枚</div>
+          )}
           {lastPlayResult.drawed > 0 && (
-            <div>↓{lastPlayResult.drawed}枚ドロー</div>
+            <div>
+              ↓{lastPlayResult.drawed.toString(useHex ? 16 : 10)}枚ドロー
+            </div>
           )}
           {lastPlayResult.overflow > 0 && (
             <div className="text-red-600">オーバーフロー！</div>
@@ -179,7 +200,19 @@ export default function App() {
         overflowed={
           lastPlayTurn === 0 && !!lastPlayResult && lastPlayResult.overflow > 0
         }
+        useHex={useHex}
       />
+      <div className="fixed bottom-0 right-0 bg-white/70 rounded-tl-md p-2">
+        表示切り替え:
+        <select
+          className="ml-1 border rounded-md p-1"
+          value={useHex ? "hex" : "dec"}
+          onChange={(e) => setUseHex(e.target.value === "hex")}
+        >
+          <option value="dec">10進数</option>
+          <option value="hex">16進数</option>
+        </select>
+      </div>
       {showGuide && (
         <div
           className="fixed inset-0 bg-neutral-800/50 z-10 cursor-pointer"
@@ -214,7 +247,8 @@ export default function App() {
                   が場に出されたとき、次のプレイヤーはドローする代わりにその上にワイルドドロー+Nを重ねて出すことができます。
                 </li>
                 <li>
-                  手札の枚数が256を超えた場合、オーバーフローして手札が0枚に戻ります。
+                  手札の枚数が{(255).toString(useHex ? 16 : 10)}
+                  を超えた場合、オーバーフローして手札が0枚に戻ります。
                 </li>
               </ul>
             </div>
@@ -229,6 +263,7 @@ interface StageAreaProps {
   game: GameLogic;
   lastPlayTurn: number;
   lastPlayResult: PlayResult | null;
+  useHex: boolean;
 }
 function StageArea(props: StageAreaProps) {
   // カードのアニメーション用 1フレーム遅れてlastPlayTurnの値をセットする
@@ -267,7 +302,12 @@ function StageArea(props: StageAreaProps) {
                     ),
               )}
             >
-              <Card key={i} {...card} className="absolute top-0 left-0" />
+              <Card
+                key={i}
+                {...card}
+                className="absolute top-0 left-0"
+                useHex={props.useHex}
+              />
             </div>
           ))}
       </div>
@@ -282,7 +322,7 @@ function StageArea(props: StageAreaProps) {
               "text-red-600",
           )}
         >
-          合計 +{props.game.drawNumberStacked}
+          合計 +{props.game.drawNumberStacked.toString(props.useHex ? 16 : 10)}
         </div>
       )}
     </div>
@@ -294,6 +334,7 @@ interface OpponentAreaProps {
   isTurn: boolean;
   finished: number; // 0〜3 or -1
   overflowed: boolean;
+  useHex: boolean;
 }
 function OpponentArea(props: OpponentAreaProps) {
   const [doOverflowTransition, setDoOverflowTransition] =
@@ -329,7 +370,11 @@ function OpponentArea(props: OpponentAreaProps) {
                   "transition-opacity duration-500 ease-out opacity-100",
               )}
             >
-              <CardBack key={i} className="absolute top-0 left-0" />
+              <CardBack
+                key={i}
+                className="absolute top-0 left-0"
+                useHex={props.useHex}
+              />
             </div>
           ),
         )}
@@ -339,7 +384,7 @@ function OpponentArea(props: OpponentAreaProps) {
       )}
       {props.playerState.numCards > 0 && (
         <div className="absolute inset-0 m-auto w-max h-max text-3xl font-bold bg-white/40 p-3 rounded-full">
-          {props.playerState.numCards}
+          {props.playerState.numCards.toString(props.useHex ? 16 : 10)}
         </div>
       )}
     </div>
@@ -357,6 +402,7 @@ interface PlayerAreaProps {
   ) => void;
   finished: number; // 0〜3 or -1
   overflowed: boolean; // オーバーフローしたかどうか
+  useHex: boolean;
 }
 function PlayerArea(props: PlayerAreaProps) {
   const [playingCards, setPlayingCards] = useState<CardState[]>([]);
@@ -413,14 +459,14 @@ function PlayerArea(props: PlayerAreaProps) {
       <div className="mt-1">
         手札
         <span className="text-xl font-bold mx-2">
-          {props.playerState.numCards}
+          {props.playerState.numCards.toString(props.useHex ? 16 : 10)}
         </span>
         枚
         {props.isTurn && (
           <span className="ml-2">
             /
             <span className="text-xl font-bold mx-2">
-              {playingCards.length}
+              {playingCards.length.toString(props.useHex ? 16 : 10)}
             </span>
             枚選択中
           </span>
@@ -482,10 +528,11 @@ function PlayerArea(props: PlayerAreaProps) {
                       }
                     }}
                     numSelect={numSelect}
+                    useHex={props.useHex}
                   />
                   {ids.length >= 2 && (
                     <div className="flex flex-row w-full items-baseline justify-end mt-1 ">
-                      <span>x{ids.length}</span>
+                      <span>x{ids.length.toString(props.useHex ? 16 : 10)}</span>
                       {props.isTurn && isPlayableCard(cards[0]) && (
                         <button
                           className={clsx(
@@ -541,6 +588,7 @@ function PlayerArea(props: PlayerAreaProps) {
               className={clsx("mr-1", isPlayingCard(card) && "-translate-y-4")}
               disabled={!props.isTurn || !isPlayableCard(card)}
               onClick={() => togglePlayingCard(card)}
+              useHex={props.useHex}
             />
           ))}
       </div>
@@ -614,7 +662,9 @@ function PlayerArea(props: PlayerAreaProps) {
           </button>
           {props.game.drawNumberStacked > 0 && playingCards.length === 0 && (
             <span className="underline font-bold text-sm">
-              パスをすると{props.game.drawNumberStacked}枚ドローさせられます。
+              パスをすると
+              {props.game.drawNumberStacked.toString(props.useHex ? 16 : 10)}
+              枚ドローさせられます。
             </span>
           )}
         </div>
