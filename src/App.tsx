@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Card, CardBack } from "./card";
 import {
   useGameLogic,
@@ -6,6 +6,8 @@ import {
   normalCardColors,
   normalCardSymbols,
   type GameLogic,
+  type CardState,
+  type NormalCardColor,
 } from "./gameLogic";
 import clsx from "clsx";
 
@@ -25,18 +27,16 @@ export default function App() {
 
   return (
     <main className="w-dvw h-dvh p-4 flex flex-col items-center justify-between">
-      <PlayerArea
+      <OpponentArea
         name="opponent 2"
         playerState={game.opponent2}
-        game={game}
         isTurn={game.turn === 2}
       />
       <div className={clsx("text-3xl", game.turn !== 2 && "invisible")}>⇩</div>
       <div className="flex flex-row w-full items-center justify-between">
-        <PlayerArea
+        <OpponentArea
           name="opponent 1"
           playerState={game.opponent1}
-          game={game}
           isTurn={game.turn === 1}
         />
         <div className={clsx("text-3xl", game.turn !== 1 && "invisible")}>
@@ -46,10 +46,9 @@ export default function App() {
         <div className={clsx("text-3xl", game.turn !== 3 && "invisible")}>
           ⇦
         </div>
-        <PlayerArea
+        <OpponentArea
           name="opponent 3"
           playerState={game.opponent3}
-          game={game}
           isTurn={game.turn === 3}
         />
       </div>
@@ -57,7 +56,6 @@ export default function App() {
       <PlayerArea
         name="you"
         playerState={game.player}
-        visible
         game={game}
         isTurn={game.turn === 0}
       />
@@ -80,6 +78,42 @@ function StageArea(props: StageAreaProps) {
             </div>
           ))}
       </div>
+      {props.game.drawNumberStacked > 0 && (
+        <div className="text-2xl font-bold underline mt-2">
+          合計 +{props.game.drawNumberStacked}
+        </div>
+      )}
+    </div>
+  );
+}
+interface OpponentAreaProps {
+  name: string;
+  playerState: PlayerState;
+  isTurn: boolean;
+}
+function OpponentArea(props: OpponentAreaProps) {
+  return (
+    <div
+      className={clsx(
+        "p-4 rounded-lg relative flex flex-col items-center",
+        props.isTurn
+          ? "border-2 border-neutral-700 bg-neutral-100 shadow-lg shadow-neutral-300"
+          : "bg-neutral-200",
+      )}
+    >
+      <h3 className="font-bold text-lg">{props.name}</h3>
+      <div className="flex flex-row mr-10">
+        {Array.from(new Array(Math.min(10, props.playerState.numCards))).map(
+          (_, i) => (
+            <div className="relative w-6 h-24">
+              <CardBack key={i} className="absolute top-0 left-0" />
+            </div>
+          ),
+        )}
+      </div>
+      <div className="absolute inset-0 m-auto w-max h-max text-3xl font-bold bg-white/40 p-3 rounded-full">
+        {props.playerState.numCards}
+      </div>
     </div>
   );
 }
@@ -87,10 +121,38 @@ interface PlayerAreaProps {
   name: string;
   game: GameLogic;
   playerState: PlayerState;
-  visible?: boolean;
   isTurn: boolean;
 }
 function PlayerArea(props: PlayerAreaProps) {
+  const [playingCards, setPlayingCards] = useState<CardState[]>([]);
+  const togglePlayingCard = (card: CardState) => {
+    setPlayingCards((prev) =>
+      prev.some((c) => c.id === card.id)
+        ? prev.filter((c) => c.id !== card.id)
+        : [...prev, card],
+    );
+  };
+  const isPlayingCard = (card: CardState) => {
+    return playingCards.some((c) => c.id === card.id);
+  };
+  const isPlayableCard = (card: CardState) => {
+    if (playingCards.length > 0) {
+      for (const playingCard of playingCards) {
+        // 同じ記号なら重ねて出すことができる
+        if (playingCard.symbol !== card.symbol) {
+          return false;
+        }
+      }
+      return true;
+    } else {
+      return props.game.isPlayableCard(card);
+    }
+  };
+
+  const [hasDrawedOne, setHasDrawedOne] = useState<boolean>(false);
+  const [colorChoiceForWild, setColorChoiceForWild] =
+    useState<NormalCardColor>("red");
+
   return (
     <div
       className={clsx(
@@ -102,73 +164,109 @@ function PlayerArea(props: PlayerAreaProps) {
     >
       <h3 className="font-bold text-lg">
         {props.name}
-        {props.visible && (
-          <span className="ml-2">({props.playerState.numCards})</span>
-        )}
+        <span className="ml-2">({props.playerState.numCards})</span>
       </h3>
-      {props.visible ? (
-        <div className="flex flex-row">
-          {normalCardColors.map((color) =>
-            normalCardSymbols.map(
-              (symbol) =>
-                !!props.playerState.normalCards[color]?.[symbol] &&
-                Array.from(
-                  new Array(props.playerState.normalCards[color][symbol]),
-                ).map((_, i) => (
-                  <Card
-                    key={`${color}-${symbol}-${i}`}
-                    color={color}
-                    symbol={symbol}
-                    className="mr-1"
-                    disabled={
-                      !props.isTurn ||
-                      !props.game.isPlayableCard({ color, symbol })
-                    }
-                    onClick={() => props.game.playerPlayCard({ color, symbol })}
-                  />
-                )),
-            ),
-          )}
-          {props.playerState.wildCards.map((drawNumber, i) => (
+      <div className="flex flex-row">
+        {normalCardColors.map((color) =>
+          normalCardSymbols.map((symbol) =>
+            props.playerState.normalCards[color]?.[symbol]
+              ?.map((id) => ({ color, symbol, id }) satisfies CardState)
+              .map((card) => (
+                <Card
+                  key={String(card.id)}
+                  {...card}
+                  className={clsx(
+                    "mr-1",
+                    isPlayingCard(card) && "-translate-y-4",
+                  )}
+                  disabled={!props.isTurn || !isPlayableCard(card)}
+                  onClick={() => togglePlayingCard(card)}
+                />
+              )),
+          ),
+        )}
+        {props.playerState.wildCards
+          .map(
+            (wild) =>
+              ({
+                color: "black",
+                symbol: "wild_draw",
+                drawNumber: wild.drawNumber,
+                id: wild.id,
+              }) satisfies CardState,
+          )
+          .map((card) => (
             <Card
-              key={`wild-${i}`}
-              color="black"
-              symbol="wild_draw"
-              drawNumber={drawNumber}
-              className="mr-1"
-              disabled={
-                !props.isTurn ||
-                !props.game.isPlayableCard({
-                  color: "black",
-                  symbol: "wild_draw",
-                  drawNumber,
-                })
-              }
-              onClick={() =>
-                props.game.playerPlayCard({
-                  color: "black",
-                  symbol: "wild_draw",
-                  drawNumber,
-                })
-              }
+              key={String(card.id)}
+              {...card}
+              className={clsx("mr-1", isPlayingCard(card) && "-translate-y-4")}
+              disabled={!props.isTurn || !isPlayableCard(card)}
+              onClick={() => togglePlayingCard(card)}
             />
           ))}
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-row mr-10">
-            {Array.from(
-              new Array(Math.min(10, props.playerState.numCards)),
-            ).map((_, i) => (
-              <div className="relative w-6 h-24">
-                <CardBack key={i} className="absolute top-0 left-0" />
-              </div>
+      </div>
+      {playingCards.length > 0 &&
+        playingCards.some((c) => c.symbol === "wild_draw") && (
+          <div className="mt-2">
+            <span className="">色を選択:</span>
+            {normalCardColors.map((color) => (
+              <span
+                className={clsx(
+                  "ml-2 font-bold",
+                  color === "red" && "text-red-600",
+                  color === "green" && "text-green-600",
+                  color === "blue" && "text-blue-600",
+                  color === "yellow" && "text-yellow-600",
+                )}
+              >
+                <input
+                  key={color}
+                  id={`wild-color-${color}`}
+                  type="checkbox"
+                  checked={colorChoiceForWild === color}
+                  onChange={() => setColorChoiceForWild(color)}
+                />
+                <label
+                  htmlFor={`wild-color-${color}`}
+                  className="ml-1 cursor-pointer"
+                >
+                  {color}
+                </label>
+              </span>
             ))}
           </div>
-          <div className="absolute inset-0 m-auto w-max h-max text-3xl font-bold bg-white/40 p-3 rounded-full">
-            {props.playerState.numCards}
-          </div>
-        </>
+        )}
+      {props.isTurn && (
+        <div className="flex flex-row items-center justify-center mt-2 gap-2">
+          <button
+            className={clsx(
+              "border border-neutral-700 rounded-md py-1 px-2",
+              hasDrawedOne
+                ? "bg-neutral-400"
+                : "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
+            )}
+            onClick={() => {
+              props.game.addRandomCards(props.playerState, 1);
+              setHasDrawedOne(true);
+            }}
+            disabled={hasDrawedOne}
+          >
+            カードを引く
+          </button>
+          <button
+            className={clsx(
+              "border border-neutral-700 rounded-md py-1 px-2",
+              "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
+            )}
+            onClick={() => {
+              props.game.playerPlayCard(playingCards, colorChoiceForWild);
+              setHasDrawedOne(false);
+              setPlayingCards([]);
+            }}
+          >
+            {playingCards.length === 0 ? "パス" : "カードを出す"}
+          </button>
+        </div>
       )}
     </div>
   );

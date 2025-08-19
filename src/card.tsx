@@ -55,7 +55,7 @@ export function Card(props: CardProps & CardState) {
       ) : props.symbol === "skip" ? (
         <span>🚫</span>
       ) : (
-        <span>{props.symbol}</span>
+        <span>{String(props.symbol)}</span>
       )}
     </button>
   );
