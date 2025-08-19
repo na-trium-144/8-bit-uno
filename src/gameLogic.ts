@@ -3,14 +3,10 @@ import { useCallback, useState } from "react";
 export const normalCardColors = ["red", "green", "blue", "yellow"] as const;
 export type NormalCardColor = (typeof normalCardColors)[number];
 export const normalCardSymbols = [
-  "0",
   "1",
   "2",
   "3",
   "4",
-  "5",
-  "6",
-  "7",
   "skip",
   "reverse",
 ] as const;
@@ -132,6 +128,7 @@ export interface GameLogic {
   opponent1: PlayerState;
   opponent2: PlayerState;
   opponent3: PlayerState;
+  players: PlayerState[];
   turn: number; // 0=player, 1~3=opponent
   stageCards: CardState[];
   drawNumberStacked: number;
@@ -173,19 +170,24 @@ export function useGameLogic(): GameLogic {
             // overflow!
             playerNumCards = 0;
             player.clear();
+          } else {
+            console.error(
+              `Player has too many cards: ${playerNumCards}. Cannot add more.`,
+            );
           }
         } else {
           playerNumCards++;
           // chance to add a wild card: max 10% -> average 2 for each player
           const wildRate = Math.min(0.1, 2.0 / (playerNumCards || 1));
           if (Math.random() < wildRate) {
-            // 1が出る確率を255が出る確率のa倍にするには
-            // ∫(a-(a-1)x/254)dx= ax-(a-1)/2/254*x^2 = random() * (a*254-(a-1)/2*254)
-            // => x = 254/(a-1) * (a±√(a^2-(a-1)*2/254*(a+1)/2*254*random()))
+            const maxDraw = 127;
             const a = 50;
+            // 1が出る確率を127が出る確率のa倍にするには
+            // ∫(a-(a-1)x/(maxDraw-1))dx= ax-(a-1)/2/(maxDraw-1)*x^2 = random() * (a*(maxDraw-1)-(a-1)/2*(maxDraw-1))
+            // => x = (maxDraw-1)/(a-1) * (a±√(a^2-(a-1)*2/(maxDraw-1)*(a+1)/2*(maxDraw-1)*random()))
             const drawNumber =
               Math.floor(
-                (254 / (a - 1)) *
+                ((maxDraw - 1) / (a - 1)) *
                   (a - Math.sqrt(a * a - (a - 1) * (a + 1) * Math.random())),
               ) + 1;
             const newCard: CardState = {
@@ -262,6 +264,7 @@ export function useGameLogic(): GameLogic {
     let numReverse = 0;
     let numSkip = 0;
     let numDraw = 0;
+    const stageCards: CardState[] = [];
     for (const card of cards) {
       if (card.symbol === "reverse") {
         numReverse++;
@@ -279,7 +282,11 @@ export function useGameLogic(): GameLogic {
         // ワイルドカードの場合、枚数を記録する
         numDraw += card.drawNumber!;
       }
-      setStageCards((prev) => [...prev, newCard]);
+      stageCards.push(newCard);
+    }
+    // setStageCards((prev) => [...prev, ...stageCards]);
+    if (stageCards.length > 0) {
+      setStageCards(stageCards);
     }
     setDrawNumberStacked((prev) => prev + numDraw);
 
@@ -330,6 +337,7 @@ export function useGameLogic(): GameLogic {
       throw new Error("It's not opponent's turn to play a card.");
     }
     const currentPlayer = players[turn];
+    const nextPlayer = players[reversed ? (turn + 3) % 4 : (turn + 1) % 4];
     // 対戦相手がランダムにカードを出す
     const playableCards = Object.entries(currentPlayer.normalCards)
       .flatMap(([color, symbols]) =>
@@ -353,18 +361,20 @@ export function useGameLogic(): GameLogic {
       }))
       .sort((a, b) => b.count - a.count)[0].color as NormalCardColor;
 
-    if (playableCards.length > 0) {
-      const cardToPlay =
-        playableCards[Math.floor(Math.random() * playableCards.length)];
-      // 同じ色と記号のカードをすべて選択
-      playCard(
-        playableCards.filter(
-          (c) => c.color === cardToPlay.color && c.symbol === cardToPlay.symbol,
-        ),
-        colorChoiceForWild,
-      );
-    } else if (currentPlayer.wildCards.length > 0) {
-      // ワイルドカードがあればランダムに出す
+    if (
+      ((currentPlayer.numCards + drawNumberStacked) & 0xff) <
+      currentPlayer.numCards
+    ) {
+      // オーバーフローして手札が減るのなら、パスして受ける
+      addRandomCards(currentPlayer, 1);
+      playCard([]);
+    } else if (
+      currentPlayer.wildCards.length > 0 &&
+      (playableCards.length === 0 ||
+        (nextPlayer.numCards < currentPlayer.numCards / 2 &&
+          Math.random() < 0.7))
+    ) {
+      // 出せるカードがない、または次のプレイヤーの手札が少ない場合、ワイルドカードをランダムに使う
       const wild =
         currentPlayer.wildCards[
           Math.floor(Math.random() * currentPlayer.wildCards.length)
@@ -376,6 +386,24 @@ export function useGameLogic(): GameLogic {
         id: wild.id,
       };
       playCard([cardToPlay], colorChoiceForWild);
+    } else if (playableCards.length > 0) {
+      const cardToPlay =
+        playableCards[Math.floor(Math.random() * playableCards.length)];
+      // 同じ記号のカードをすべて選択
+      playCard(
+        playableCards
+          .filter(
+            (c) =>
+              c.color === cardToPlay.color && c.symbol === cardToPlay.symbol,
+          )
+          .concat(
+            playableCards.filter(
+              (c) =>
+                c.color !== cardToPlay.color && c.symbol === cardToPlay.symbol,
+            ),
+          ),
+        colorChoiceForWild,
+      );
     } else {
       // 出せるカードがない場合、カードを引く
       const newCards = addRandomCards(currentPlayer, 1);
@@ -397,6 +425,7 @@ export function useGameLogic(): GameLogic {
     opponent1,
     opponent2,
     opponent3,
+    players,
     turn,
     stageCards,
     drawNumberStacked,

@@ -79,7 +79,14 @@ function StageArea(props: StageAreaProps) {
           ))}
       </div>
       {props.game.drawNumberStacked > 0 && (
-        <div className="text-2xl font-bold underline mt-2">
+        <div
+          className={clsx(
+            "text-2xl font-bold underline mt-2",
+            props.game.players[props.game.turn].numCards +
+              props.game.drawNumberStacked >
+              0xff && "text-red-600",
+          )}
+        >
           合計 +{props.game.drawNumberStacked}
         </div>
       )}
@@ -328,7 +335,7 @@ function PlayerArea(props: PlayerAreaProps) {
           <button
             className={clsx(
               "border border-neutral-700 rounded-md py-1 px-2 shadow-md",
-              hasDrawedOne
+              hasDrawedOne || props.playerState.numCards >= 0xff
                 ? "bg-neutral-400"
                 : "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
             )}
@@ -336,14 +343,15 @@ function PlayerArea(props: PlayerAreaProps) {
               props.game.addRandomCards(props.playerState, 1);
               setHasDrawedOne(true);
             }}
-            disabled={hasDrawedOne}
+            disabled={hasDrawedOne || props.playerState.numCards >= 0xff}
           >
             カードを引く
           </button>
           <button
             className={clsx(
               "border border-neutral-700 rounded-md py-1 px-2 shadow-md",
-              playingCards.length === 0 && !hasDrawedOne
+              playingCards.length === 0 &&
+                !(hasDrawedOne || props.playerState.numCards >= 0xff)
                 ? "bg-neutral-400"
                 : "cursor-pointer bg-neutral-200 hover:bg-neutral-100 active:bg-neutral-300",
             )}
@@ -352,7 +360,10 @@ function PlayerArea(props: PlayerAreaProps) {
               setHasDrawedOne(false);
               setPlayingCards([]);
             }}
-            disabled={playingCards.length === 0 && !hasDrawedOne}
+            disabled={
+              playingCards.length === 0 &&
+              !(hasDrawedOne || props.playerState.numCards >= 0xff)
+            }
           >
             {playingCards.length === 0 ? "パス" : "カードを出す"}
           </button>
