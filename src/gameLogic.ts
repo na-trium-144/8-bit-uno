@@ -11,8 +11,6 @@ export const normalCardSymbols = [
   "5",
   "6",
   "7",
-  "8",
-  "9",
   "skip",
   "reverse",
 ] as const;
@@ -50,14 +48,14 @@ function usePlayerState(): PlayerState {
   numCards += wildCards.length;
 
   const addCard = useCallback((card: CardState) => {
-    if (card.color === "black") {
-      if (card.symbol !== "wild_draw" || !card.drawNumber) {
+    if (card.symbol === "wild_draw") {
+      if (!card.drawNumber) {
         throw new Error(`Invalid wild card state: ${JSON.stringify(card)}`);
       }
       setWildCards((prev) => [...prev, card.drawNumber!]);
     } else {
       if (
-        !normalCardColors.includes(card.color) ||
+        !normalCardColors.includes(card.color as NormalCardColor) ||
         !normalCardSymbols.includes(card.symbol as NormalCardSymbol)
       ) {
         throw new Error(`Invalid normal card state: ${JSON.stringify(card)}`);
@@ -72,8 +70,8 @@ function usePlayerState(): PlayerState {
   }, []);
 
   const removeCard = useCallback((card: CardState) => {
-    if (card.color === "black") {
-      if (card.symbol !== "wild_draw" || !card.drawNumber) {
+    if (card.symbol === "wild_draw") {
+      if (!card.drawNumber) {
         throw new Error(`Invalid wild card state: ${JSON.stringify(card)}`);
       }
       setWildCards((prev) => {
@@ -87,7 +85,7 @@ function usePlayerState(): PlayerState {
       });
     } else {
       if (
-        !normalCardColors.includes(card.color) ||
+        !normalCardColors.includes(card.color as NormalCardColor) ||
         !normalCardSymbols.includes(card.symbol as NormalCardSymbol)
       ) {
         throw new Error(`Invalid normal card state: ${JSON.stringify(card)}`);
@@ -125,9 +123,11 @@ export interface GameLogic {
   opponent1: PlayerState;
   opponent2: PlayerState;
   opponent3: PlayerState;
+  turn: number; // 0=player, 1~3=opponent
   stageCards: CardState[];
   initGame: () => void;
   playerPlayCard: (card: CardState) => void;
+  opponentPlayCard: () => void;
   isPlayableCard: (card: CardState) => boolean;
 }
 export function useGameLogic(): GameLogic {
@@ -135,6 +135,11 @@ export function useGameLogic(): GameLogic {
   const opponent1 = usePlayerState();
   const opponent2 = usePlayerState();
   const opponent3 = usePlayerState();
+
+  // 0=player, 1~3=opponent
+  const players = [player, opponent1, opponent2, opponent3];
+  const [turn, setTurn] = useState<number>(0);
+  const [reversed, setReversed] = useState<boolean>(false);
 
   const [stageCards, setStageCards] = useState<CardState[]>([]);
 
@@ -187,7 +192,7 @@ export function useGameLogic(): GameLogic {
     return newCards;
   }, []);
 
-  const initGame = useCallback(() => {
+  const initGame = () => {
     player.clear();
     opponent1.clear();
     opponent2.clear();
@@ -198,9 +203,13 @@ export function useGameLogic(): GameLogic {
       color:
         normalCardColors[Math.floor(Math.random() * normalCardColors.length)],
       symbol:
-        normalCardSymbols[Math.floor(Math.random() * normalCardSymbols.length - 2)],
+        normalCardSymbols[
+          Math.floor(Math.random() * normalCardSymbols.length - 2)
+        ],
     };
     setStageCards([newCard]);
+    setTurn(0);
+    setReversed(false);
 
     // 各プレイヤーに初期カードを配る
     const initialNumCards = 7;
@@ -208,25 +217,46 @@ export function useGameLogic(): GameLogic {
     addRandomCards(opponent1, initialNumCards);
     addRandomCards(opponent2, initialNumCards);
     addRandomCards(opponent3, initialNumCards);
-  }, [player, opponent1, opponent2, opponent3, addRandomCards]);
+  };
 
-  const playCard = useCallback((player: PlayerState, card: CardState) => {
+  const playCard = (
+    card: CardState | null,
+    colorChoiceForWild?: NormalCardColor,
+  ) => {
     // カードを場に出して手札から除外
-    player.removeCard(card);
-    setStageCards((prev) => [...prev, card]);
-  }, []);
+    const currentPlayer = players[turn];
+    if (card) {
+      currentPlayer.removeCard(card);
+      const newCard = { ...card };
+      if (card.symbol === "wild_draw") {
+        if (!colorChoiceForWild) {
+          throw new Error("Color choice is required for wild draw card.");
+        }
+        // ワイルドカードの場合、色を選択する
+        newCard.color = colorChoiceForWild;
+      }
+      setStageCards((prev) => [...prev, newCard]);
+    }
 
-  const playerPlayCard = useCallback(
-    (card: CardState) => {
-      playCard(player, card);
-    },
-    [player, playCard],
-  );
+    // ターンを進める
+    let nextTurn: number;
+    if (card && card.symbol === "reverse") {
+      // リバースカードが出たらターンの順番を反転
+      setReversed(!reversed);
+      nextTurn = !reversed ? (turn + 3) % 4 : (turn + 1) % 4;
+    } else if (card && card.symbol === "skip") {
+      // スキップカードが出たら次のプレイヤーのターンをスキップ
+      nextTurn = reversed ? (turn + 2) % 4 : (turn + 2) % 4;
+    } else {
+      nextTurn = reversed ? (turn + 3) % 4 : (turn + 1) % 4;
+    }
+    setTurn(nextTurn);
+  };
 
   const isPlayableCard = useCallback(
     (card: CardState) => {
       const lastCard = stageCards[stageCards.length - 1];
-      if (card.color === "black") {
+      if (card.symbol === "wild_draw") {
         // ワイルドカードは何でも出せる
         return true;
       }
@@ -236,14 +266,87 @@ export function useGameLogic(): GameLogic {
     [stageCards],
   );
 
+  const playerPlayCard = (
+    card: CardState | null,
+    colorChoiceForWild?: NormalCardColor,
+  ) => {
+    if (card && !isPlayableCard(card)) {
+      throw new Error(`Cannot play this card: ${JSON.stringify(card)}`);
+    }
+    if (turn !== 0) {
+      throw new Error("It's not your turn to play a card.");
+    }
+    playCard(card, colorChoiceForWild);
+  };
+
+  const opponentPlayCard = () => {
+    if (turn === 0) {
+      throw new Error("It's not opponent's turn to play a card.");
+    }
+    const currentPlayer = players[turn];
+    // 対戦相手がランダムにカードを出す
+    const playableCards = Object.entries(currentPlayer.normalCards)
+      .flatMap(
+        ([color, symbols]) =>
+          Object.entries(symbols).flatMap(([symbol, count]) =>
+            Array.from({ length: count }, () => ({ color, symbol })),
+          ) as CardState[],
+      )
+      .filter((card) => isPlayableCard(card));
+
+    // 自分が一番多く持っている色を選ぶ
+    const colorChoiceForWild = Object.entries(currentPlayer.normalCards)
+      .map(([color, symbols]) => ({
+        color,
+        count: Object.values(symbols).reduce(
+          (sum, count) => sum + (count || 0),
+          0,
+        ),
+      }))
+      .sort((a, b) => b.count - a.count)[0].color as NormalCardColor;
+
+    if (playableCards.length > 0) {
+      const cardToPlay =
+        playableCards[Math.floor(Math.random() * playableCards.length)];
+      playCard(cardToPlay);
+    } else if (currentPlayer.wildCards.length > 0) {
+      // ワイルドカードがあればランダムに出す
+      const drawNumber =
+        currentPlayer.wildCards[
+          Math.floor(Math.random() * currentPlayer.wildCards.length)
+        ];
+      const cardToPlay: CardState = {
+        color: "black",
+        symbol: "wild_draw",
+        drawNumber,
+      };
+      playCard(cardToPlay, colorChoiceForWild);
+    } else {
+      // 出せるカードがない場合、カードを引く
+      const newCards = addRandomCards(currentPlayer, 1);
+      if (newCards.length > 0) {
+        // 引いたカードが出せるなら出す
+        const drawnCard = newCards[0];
+        if (isPlayableCard(drawnCard)) {
+          playCard(drawnCard, colorChoiceForWild);
+        } else {
+          // パス
+          playCard(null);
+        }
+      }
+    }
+  };
+
   return {
     player,
     opponent1,
     opponent2,
     opponent3,
+    turn,
     stageCards,
     initGame,
     playerPlayCard,
+    opponentPlayCard,
     isPlayableCard,
   };
 }
