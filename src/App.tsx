@@ -419,7 +419,13 @@ function PlayerArea(props: PlayerAreaProps) {
     return playingCards.some((c) => c.id === card.id);
   };
   const isPlayableCard = (card: CardState) => {
+    if (playingCards.find((c) => c.id === card.id)) {
+      return true;
+    }
     if (playingCards.length > 0) {
+      if (card.symbol === "wild_draw") {
+        return false;
+      }
       for (const playingCard of playingCards) {
         // 同じ記号なら重ねて出すことができる
         if (playingCard.symbol !== card.symbol) {
