@@ -79,35 +79,36 @@ export default function App() {
       )}
       <div className="flex-1" />
       <div className="flex flex-row w-full items-center">
-        <OpponentArea
-          name="相手1"
-          playerState={game.opponent1}
-          isTurn={game.turn === 1}
-          finished={game.finishedPlayers.indexOf(1)}
-          overflowed={
-            lastPlayTurn === 1 &&
-            !!lastPlayResult &&
-            lastPlayResult.overflow > 0
-          }
-          useHex={useHex}
-        />
-        {game.turn === 1 && <div className="text-3xl">⇨</div>}
-        {lastPlayTurn === 1 && lastPlayResult && (
-          <div className="text-xl font-bold text-neutral-500">
-            {lastPlayResult.played > 0 && (
-              <div>→{lastPlayResult.played.toString(useHex ? 16 : 10)}枚</div>
-            )}
-            {lastPlayResult.drawed > 0 && (
-              <div>
-                ←{lastPlayResult.drawed.toString(useHex ? 16 : 10)}枚ドロー
-              </div>
-            )}
-            {lastPlayResult.overflow > 0 && (
-              <div className="text-red-600">オーバーフロー！</div>
-            )}
-          </div>
-        )}
-        <div className="flex-1" />
+        <div className="flex-1 flex flex-row items-center">
+          <OpponentArea
+            name="相手1"
+            playerState={game.opponent1}
+            isTurn={game.turn === 1}
+            finished={game.finishedPlayers.indexOf(1)}
+            overflowed={
+              lastPlayTurn === 1 &&
+              !!lastPlayResult &&
+              lastPlayResult.overflow > 0
+            }
+            useHex={useHex}
+          />
+          {game.turn === 1 && <div className="text-3xl">⇨</div>}
+          {lastPlayTurn === 1 && lastPlayResult && (
+            <div className="text-xl font-bold text-neutral-500">
+              {lastPlayResult.played > 0 && (
+                <div>→{lastPlayResult.played.toString(useHex ? 16 : 10)}枚</div>
+              )}
+              {lastPlayResult.drawed > 0 && (
+                <div>
+                  ←{lastPlayResult.drawed.toString(useHex ? 16 : 10)}枚ドロー
+                </div>
+              )}
+              {lastPlayResult.overflow > 0 && (
+                <div className="text-red-600">オーバーフロー！</div>
+              )}
+            </div>
+          )}
+        </div>
         <div className="flex flex-col items-center justify-center">
           {showTitle && (
             <h1 className="text-4xl font-bold underline">8-bit UNO</h1>
@@ -143,35 +144,36 @@ export default function App() {
             </button>
           )}
         </div>
-        <div className="flex-1" />
-        {lastPlayTurn === 3 && lastPlayResult && (
-          <div className="text-xl font-bold text-neutral-500 text-right">
-            {lastPlayResult.played > 0 && (
-              <div>←{lastPlayResult.played.toString(useHex ? 16 : 10)}枚</div>
-            )}
-            {lastPlayResult.drawed > 0 && (
-              <div>
-                →{lastPlayResult.drawed.toString(useHex ? 16 : 10)}枚ドロー
-              </div>
-            )}
-            {lastPlayResult.overflow > 0 && (
-              <div className="text-red-600">オーバーフロー！</div>
-            )}
-          </div>
-        )}
-        {game.turn === 3 && <div className="text-3xl">⇦</div>}
-        <OpponentArea
-          name="相手3"
-          playerState={game.opponent3}
-          isTurn={game.turn === 3}
-          finished={game.finishedPlayers.indexOf(3)}
-          overflowed={
-            lastPlayTurn === 3 &&
-            !!lastPlayResult &&
-            lastPlayResult.overflow > 0
-          }
-          useHex={useHex}
-        />
+        <div className="flex-1 flex flex-row items-center justify-end">
+          {lastPlayTurn === 3 && lastPlayResult && (
+            <div className="text-xl font-bold text-neutral-500 text-right">
+              {lastPlayResult.played > 0 && (
+                <div>←{lastPlayResult.played.toString(useHex ? 16 : 10)}枚</div>
+              )}
+              {lastPlayResult.drawed > 0 && (
+                <div>
+                  →{lastPlayResult.drawed.toString(useHex ? 16 : 10)}枚ドロー
+                </div>
+              )}
+              {lastPlayResult.overflow > 0 && (
+                <div className="text-red-600">オーバーフロー！</div>
+              )}
+            </div>
+          )}
+          {game.turn === 3 && <div className="text-3xl">⇦</div>}
+          <OpponentArea
+            name="相手3"
+            playerState={game.opponent3}
+            isTurn={game.turn === 3}
+            finished={game.finishedPlayers.indexOf(3)}
+            overflowed={
+              lastPlayTurn === 3 &&
+              !!lastPlayResult &&
+              lastPlayResult.overflow > 0
+            }
+            useHex={useHex}
+          />
+        </div>
       </div>
       <div className="flex-1" />
       {lastPlayTurn === 0 && lastPlayResult && (
@@ -532,7 +534,9 @@ function PlayerArea(props: PlayerAreaProps) {
                   />
                   {ids.length >= 2 && (
                     <div className="flex flex-row w-full items-baseline justify-end mt-1 ">
-                      <span>x{ids.length.toString(props.useHex ? 16 : 10)}</span>
+                      <span>
+                        x{ids.length.toString(props.useHex ? 16 : 10)}
+                      </span>
                       {props.isTurn && isPlayableCard(cards[0]) && (
                         <button
                           className={clsx(
